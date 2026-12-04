@@ -221,16 +221,16 @@ void memory_partition_unit::dram_cycle()
 					MEMPART_DPRINTF("mem_fetch request %p return from dram to sub partition %d\n", mf_return, dest_spid); 
 				}
 				pkt_q.pop_front();
+				m_ramulator_wrapper->returned[m_id]--;
 				if (!pkt_q.size()){
 					m_ramulator_wrapper->to_gpgpusim.erase(m_id);
-					m_ramulator_wrapper->returned[m_id]--;
 				}
 			}
 		} else { //buble
 			pkt_q.pop_front();
+			m_ramulator_wrapper->returned[m_id]--;
 			if (!pkt_q.size()){
 				m_ramulator_wrapper->to_gpgpusim.erase(m_id);
-				m_ramulator_wrapper->returned[m_id]--;
 			}
 		}
 	}

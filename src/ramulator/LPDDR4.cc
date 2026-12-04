@@ -4,6 +4,8 @@
 #include <vector>
 #include <functional>
 #include <cassert>
+#include <cmath>
+#include <stdexcept>
 
 using namespace std;
 using namespace ramulator;
@@ -38,6 +40,56 @@ LPDDR4::LPDDR4(Org org, Speed speed)
 LPDDR4::LPDDR4(const string& org_str, const string& speed_str) :
     LPDDR4(org_map[org_str], speed_map[speed_str])
 {
+}
+
+LPDDR4::LPDDR4(const Config& configs)
+    : org_entry(org_table[int(Org::LPDDR4_8Gb_x16)]), speed_entry{}
+{
+    const int rate = stoi(configs["data_rate_mtps"]);
+    const int capacity_mib = stoi(configs["channel_capacity_mib"]);
+    if (rate <= 0 || capacity_mib <= 0 || capacity_mib % 32)
+        throw invalid_argument("Proposal profiles require a positive data rate and channel capacity in multiples of 32 MiB");
+    channel_width = configs["standard"] == "LPDDR5X_BLADE" ? 16 : 32;
+    prefetch_size = 16;
+    org_entry.dq = channel_width;
+    org_entry.size = capacity_mib * 8;
+    org_entry.count[int(Level::Bank)] = 16;
+    org_entry.count[int(Level::Row)] = capacity_mib * (512 / channel_width);
+    org_entry.count[int(Level::Column)] = 1024;
+    speed_entry.rate = rate;
+    speed_entry.freq = rate / 2.0;
+    speed_entry.tCK = 2000.0 / rate;
+    speed_entry.nBL = speed_entry.nCCD = prefetch_size / 2;
+    speed_entry.nRTRS = 2;
+
+    // shortcut: shared bank timing abstraction, replace with device timing models for protocol-level claims.
+    const struct { const char* name; int SpeedEntry::*field; } timings[] = {
+        {"tCL", &SpeedEntry::nCL}, {"tRCD", &SpeedEntry::nRCD},
+        {"tRPpb", &SpeedEntry::nRPpb}, {"tRPab", &SpeedEntry::nRPab},
+        {"tCWL", &SpeedEntry::nCWL}, {"tRAS", &SpeedEntry::nRAS},
+        {"tRC", &SpeedEntry::nRC}, {"tRTP", &SpeedEntry::nRTP},
+        {"tWTR", &SpeedEntry::nWTR}, {"tWR", &SpeedEntry::nWR},
+        {"tPPD", &SpeedEntry::nPPD}, {"tRRD", &SpeedEntry::nRRD},
+        {"tFAW", &SpeedEntry::nFAW}, {"tRFCab", &SpeedEntry::nRFCab},
+        {"tRFCpb", &SpeedEntry::nRFCpb}, {"tREFI", &SpeedEntry::nREFI},
+        {"tXP", &SpeedEntry::nXP}, {"tSR", &SpeedEntry::nSR},
+        {"tXSR", &SpeedEntry::nXSR}
+    };
+    for (const auto& timing : timings) {
+        double ns = stod(configs[string(timing.name) + "_ns"]);
+        if (!isfinite(ns) || ns <= 0 || ns / speed_entry.tCK > 1e8)
+            throw invalid_argument(string("Invalid timing: ") + timing.name);
+        speed_entry.*(timing.field) = int(ceil(ns / speed_entry.tCK));
+    }
+    if (speed_entry.nRC < speed_entry.nRAS + speed_entry.nRPpb ||
+        speed_entry.nREFI <= speed_entry.nRFCab)
+        throw invalid_argument("Require tRC >= tRAS + tRPpb and tREFI > tRFCab");
+    read_latency = speed_entry.nCL + speed_entry.nBL;
+    init_prereq();
+    init_rowhit();
+    init_rowopen();
+    init_lambda();
+    init_timing();
 }
 
 void LPDDR4::set_channel_number(int channel) {

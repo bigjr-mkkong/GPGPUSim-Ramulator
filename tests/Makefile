@@ -1,0 +1,22 @@
+CXX ?= g++
+CXXFLAGS ?= -O2 -g -std=c++11
+BUILD ?= /tmp/gpgpusim-blade-tests
+RAM = ../src/ramulator
+SOURCES = Config GPUwrapper MemoryFactory Controller StatType LPDDR4 LPDDR3 DDR3 DDR4 GDDR5 WideIO WideIO2 HBM SALP ALDRAM TLDRAM
+OBJECTS = $(addprefix $(BUILD)/,$(addsuffix .o,$(SOURCES)))
+
+.PHONY: all
+all: $(BUILD)/blade_memory $(BUILD)/blade_bridge
+
+$(BUILD):
+	mkdir -p $@
+
+$(BUILD)/%.o: $(RAM)/%.cc $(wildcard $(RAM)/*.h) | $(BUILD)
+	$(CXX) $(CXXFLAGS) -I$(RAM) -c $< -o $@
+
+$(BUILD)/blade_memory: blade_memory.cc $(OBJECTS)
+	$(CXX) $(CXXFLAGS) -I$(RAM) $< $(OBJECTS) -o $@
+
+BRIDGE_SOURCES = blade_bridge.cc $(RAM)/Ramulator.cc ../src/gpgpu-sim/mem_fetch.cc ../src/gpgpu-sim/addrdec.cc ../src/gpgpu-sim/gpu-cache.cc ../src/option_parser.cc
+$(BUILD)/blade_bridge: $(BRIDGE_SOURCES) $(RAM)/Ramulator.h $(OBJECTS)
+	$(CXX) $(CXXFLAGS) -ffunction-sections -fdata-sections -I$(RAM) $(BRIDGE_SOURCES) $(OBJECTS) -Wl,--gc-sections -o $@

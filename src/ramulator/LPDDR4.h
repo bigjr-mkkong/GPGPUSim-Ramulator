@@ -3,6 +3,7 @@
 
 #include "DRAM.h"
 #include "Request.h"
+#include "Config.h"
 #include <vector>
 #include <functional>
 
@@ -19,6 +20,8 @@ public:
     enum class Speed;
     LPDDR4(Org org, Speed speed);
     LPDDR4(const string& org_str, const string& speed_str);
+    // x16 LPDDR channels and x32 HBM reference slices; reuse the bank state machine.
+    explicit LPDDR4(const Config& configs);
     
     static map<string, enum Org> org_map;
     static map<string, enum Speed> speed_map;

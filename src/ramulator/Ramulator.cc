@@ -4,22 +4,30 @@
 #include <functional>
 #include "GPUwrapper.h"
 #include "Request.h"
+#include "Memory.h"
+#include <cmath>
+#include <stdexcept>
 using namespace std;
 
-Ramulator::Ramulator(std::string config_file ,unsigned num_cpus , unsigned cache_line_size ):
+Ramulator::Ramulator(std::string config_file ,unsigned num_cpus, unsigned cache_line_size, double dram_frequency_hz):
 	config_file(config_file),
 	configs(config_file),
 	wrapper(NULL),
 	read_cb_func(std::bind(&Ramulator::readComplete, this, std::placeholders::_1)),
 	write_cb_func(std::bind(&Ramulator::writeComplete, this, std::placeholders::_1)),
 	resp_stall(false),
-	req_stall(false)
+	req_stall(false),
+	return_size(0),
+	sched_size(0)
 
 {
 
 	configs.set_core_num(num_cpus);
 	m_num_cores=num_cpus;
 	wrapper = new  ramulator::GPUwrapper(configs, cache_line_size);
+	if (!std::isfinite(dram_frequency_hz) ||
+	    std::fabs(wrapper->tCK * dram_frequency_hz * 1e-9 - 1.0) > 1e-4)
+		throw std::invalid_argument("GPGPU-Sim DRAM clock must match Ramulator tCK (proposal rate / 2 MHz)");
 	Stats_ramulator::statlist.output("ramulator.stats");
 }
 
@@ -30,23 +38,11 @@ Ramulator::~Ramulator(){
 bool Ramulator::FromGpusimDram_push(unsigned partition_id, mem_fetch* mf, int return_queue_size, int sched_queue_size) {
 	return_size=return_queue_size;
 	sched_size=sched_queue_size;
-	bool accepted = true;
-	if(mf->get_sid()<=m_num_cores){
-		if( mf->get_type() == READ_REQUEST ){
-			reads[mf->get_addr()].push_back(mf);
-			from_gpgpusim[partition_id].push_back(mf);
-		} else if ( mf->get_type() == WRITE_REQUEST) {
-			from_gpgpusim[partition_id].push_back(mf);
-		} else {
-			//the access is not read nor write!
-			assert(0);
-		}
-	}else{
-		//Keep it simple and send a response back
-		from_gpgpusim[partition_id].push_back(mf);
-
-	}
-	return accepted;
+	assert(mf->get_type() == READ_REQUEST || mf->get_type() == WRITE_REQUEST);
+	if (mf->get_type() == READ_REQUEST)
+		reads[mf->get_addr()].push_back(mf);
+	from_gpgpusim[partition_id].push_back(mf);
+	return true;
 
 
 }
@@ -79,12 +75,14 @@ void Ramulator::advance_time(unsigned m_id)
 			auto& pkt_q = from_gpgpusim.find(m_id)->second;
 			mem_fetch* mf = pkt_q.front();
 			if(mf){
-				if(mf->get_sid()<=m_num_cores && mf->get_type() == READ_REQUEST ){
-					ramulator::Request req(mf->get_addr(), ramulator::Request::Type::READ, read_cb_func, mf->get_sid());
+				// L2 writebacks have no shader ID, but still consume DRAM bandwidth.
+				int core = mf->get_sid() < m_num_cores ? mf->get_sid() : 0;
+				if(mf->get_type() == READ_REQUEST ){
+					ramulator::Request req(mf->get_addr(), ramulator::Request::Type::READ, read_cb_func, core);
 					accepted = wrapper->send(req);
 				}
-				else if(mf->get_sid()<=m_num_cores && mf->get_type() == WRITE_REQUEST){
-					ramulator::Request req(mf->get_addr(), ramulator::Request::Type::WRITE, write_cb_func, mf->get_sid());
+				else if(mf->get_type() == WRITE_REQUEST){
+					ramulator::Request req(mf->get_addr(), ramulator::Request::Type::WRITE, write_cb_func, core);
 					accepted = wrapper->send(req);
 				}else{accepted =true;}
 				if(accepted){
@@ -94,7 +92,7 @@ void Ramulator::advance_time(unsigned m_id)
 					if (!pkt_q.size()){
 						from_gpgpusim.erase(m_id);
 					}
-					if(mf->get_type() == WRITE_REQUEST || mf->get_sid()>m_num_cores){
+					if(mf->get_type() == WRITE_REQUEST){
 						from_ramulator[mf->m_mid].push_back(mf);
 					}
 
@@ -130,12 +128,15 @@ void Ramulator::writeComplete(ramulator::Request& req){
 }
 
 void Ramulator::finish(){
-	Stats_ramulator::statlist.printall();
 	wrapper->finish();
+	Stats_ramulator::statlist.printall();
 }
 
 void Ramulator::tick(){
         wrapper->tick();
+}
+bool Ramulator::busy() const {
+    return wrapper->mem->pending_requests() != 0;
 }
 bool Ramulator::from_ramulator_empty(int mid){
 	return ( from_ramulator[mid].empty());

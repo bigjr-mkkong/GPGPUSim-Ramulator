@@ -549,10 +549,13 @@ void set_ptx_warp_size(const struct core_config * warp_size);
 
 gpgpu_sim::gpgpu_sim( const gpgpu_sim_config &config ) 
     : gpgpu_t(config), m_config(config),
-	m_ramulator_wrapper(config.gpgpu_ramulator_config, config.m_shader_config.n_simt_clusters * config.m_shader_config.n_simt_cores_per_cluster , config.gpgpu_ramulator_cache_line_size )
+	m_ramulator_wrapper(config.gpgpu_ramulator_config, config.m_shader_config.n_simt_clusters * config.m_shader_config.n_simt_cores_per_cluster, config.gpgpu_ramulator_cache_line_size, config.dram_freq)
 { 
     m_shader_config = &m_config.m_shader_config;
     m_memory_config = &m_config.m_memory_config;
+    assert((m_memory_config->m_L2_config.disabled() ||
+            m_memory_config->m_L2_config.get_line_sz() == config.gpgpu_ramulator_cache_line_size) &&
+           "Ramulator request size must match the L2 cache line");
     set_ptx_warp_size(m_shader_config);
     ptx_file_line_stats_create_exposed_latency_tracker(m_config.num_shader());
 
@@ -696,6 +699,9 @@ bool gpgpu_sim::active()
     if( icnt_busy() )
         return true;
     if( get_more_cta_left() )
+        return true;
+    // Posted writes still consume DRAM service after their GPU acknowledgements.
+    if( m_ramulator_wrapper.busy() )
         return true;
     m_ramulator_wrapper.finish();
     update_stats();

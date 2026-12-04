@@ -1,5 +1,12 @@
 ## GPGPUSim+Ramulator
 
+This checkout also includes the vertical LPDDR5X proposal profiles and an HBM3E
+bandwidth reference. See the parent project's
+[model and validation notes](../../docs/Vertical_LPDDR_Simulation.md).
+These profiles reuse the LPDDR4 bank state machine with explicit assumed
+timings; they are not device-accurate LPDDR5X/HBM3E protocol implementations.
+`make -C tests` builds the CUDA-free backend and bridge regression executables.
+
 This reposity contains the source code of GPGPUSim integrated with Ramulator as a DRAM model.
 
 GPGPU-Sim is a cycle-level simulator modeling contemporary graphics processing units (GPUs) running GPU computing workloads written in CUDA or OpenCL. The GPGPUSim+Ramulator simualtor is using GPGPU-Sim Simulator Version 3.2.2

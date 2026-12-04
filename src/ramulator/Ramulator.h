@@ -28,7 +28,7 @@ class Request;
 // This is the true interface code between ramulator and gpgpusim. 
 class Ramulator {
 	public:
-		Ramulator(std::string config_file ,unsigned num_cpus  , unsigned cache_line_size );
+		Ramulator(std::string config_file ,unsigned num_cpus, unsigned cache_line_size, double dram_frequency_hz);
 		~Ramulator();
 		ramulator::GPUwrapper *wrapper;
 		void advance_time(unsigned m_id);
@@ -38,12 +38,13 @@ class Ramulator {
 		std::map<int,int> returned;// Number of access for this m_id, back from Ramulator and waiting in the return_q. Should never ecceed the return_q capacity
 		void finish();
 		void tick();
+		bool busy() const;
 		bool from_ramulator_empty(int mid);
 		bool to_gpgpusim_empty(int mid);
 		bool from_gpgpusim_empty(int mid);
 	private:
-		std::map<unsigned, std::deque<mem_fetch*> > reads;// all the read requests for all the m_ids recieved from GPGPUSim
-		std::map<unsigned, std::deque<mem_fetch*> > writes;
+		std::map<new_addr_type, std::deque<mem_fetch*> > reads;// preserve addresses above 4 GiB
+		std::map<new_addr_type, std::deque<mem_fetch*> > writes;
 		std::map<unsigned, std::deque<mem_fetch*> > from_ramulator; // access back from Ramulator for each m_id
 		std::map<unsigned, std::deque<mem_fetch*> > from_gpgpusim;// recieved from GPGPUSim for each m_id
 		std::string config_file;

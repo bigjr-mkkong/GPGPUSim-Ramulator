@@ -714,6 +714,12 @@ public:
         if (cmd != channel->spec->translate[int(req->type)])
             return;
 
+        if ((req->type == Request::Type::READ || req->type == Request::Type::WRITE) &&
+            --req->burst_count > 0) {
+            ++req->addr_vec[int(T::Level::Column)];
+            return;
+        }
+
         // set a future completion time for read requests
         if (req->type == Request::Type::READ) {
             req->depart = clk + channel->spec->read_latency;
