@@ -660,13 +660,6 @@ void shader_core_ctx::fetch()
         }
     }
 
-    m_L1I->cycle();
-
-    if( m_L1I->access_ready() ) {
-        mem_fetch *mf = m_L1I->next_access();
-        m_warp[mf->get_wid()].clear_imiss_pending();
-        delete mf;
-    }
 }
 
 void shader_core_ctx::func_exec_inst( warp_inst_t &inst )
@@ -2446,8 +2439,17 @@ void shader_core_ctx::cycle()
     execute();
     read_operands();
     issue();
-    decode();
-    fetch();
+    for (unsigned slot = 0; slot < m_config->inst_fetch_throughput; ++slot) {
+        decode();
+        fetch();
+    }
+    // Extra fetch slots widen hit bandwidth; the miss path still ticks once.
+    m_L1I->cycle();
+    if (m_L1I->access_ready()) {
+        mem_fetch *mf = m_L1I->next_access();
+        m_warp[mf->get_wid()].clear_imiss_pending();
+        delete mf;
+    }
 }
 
 // Flushes all content of the cache to memory

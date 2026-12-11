@@ -215,6 +215,25 @@ class RemoteMemoryTest(unittest.TestCase):
             with self.subTest(kwargs=kwargs):
                 self.run_case(f"invalid_link_{i}", success=False, **kwargs)
 
+    def test_rtx3070_compute_profile(self):
+        manifest = SIM / "tests/fixtures/remote-addresses.csv"
+        legacy, ampere = (self.results / p for p in ("legacy_compute", "rtx3070_compute"))
+        generate(legacy, manifest)
+        rows = generate(ampere, manifest, compute_profile="rtx3070")
+        for row in rows:
+            old, new = (p / row["configuration"] for p in (legacy, ampere))
+            self.assertEqual((old / "ramulator.cfg").read_bytes(), (new / "ramulator.cfg").read_bytes())
+            gpu = (new / "gpgpusim.config").read_text()
+            options = dict(re.findall(r"^(-\S+)\s+(\S+)", gpu, re.M))
+            clocks = tuple(map(float, options["-gpgpu_clock_domains"].split(":")))
+            self.assertEqual(clocks, (1725., 700., 700., row["dram_clock_MHz"]))
+            clusters = int(options["-gpgpu_n_clusters"])
+            sms = clusters * int(options["-gpgpu_n_cores_per_cluster"])
+            self.assertEqual(sms * int(options["-gpgpu_num_sp_units"]) * 32, 5888)
+            subpartitions = int(options["-gpgpu_n_mem"]) * int(options["-gpgpu_n_sub_partition_per_mchannel"])
+            endpoints = clusters + subpartitions
+            self.assertIn(f"k = {endpoints};", (new / "config_fermi_islip.icnt").read_text())
+
     def test_launch_config_generation(self):
         manifest = self.results / "generator-addresses.csv"
         manifest.write_text(MANIFEST)

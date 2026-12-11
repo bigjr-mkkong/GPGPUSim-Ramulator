@@ -1,1 +1,6 @@
 __pycache__/
+/build/
+/lib/
+*.o
+*.bin
+_cuobjdump_*

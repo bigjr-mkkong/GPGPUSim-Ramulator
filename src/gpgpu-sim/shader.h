@@ -1242,6 +1242,10 @@ struct shader_core_config : public core_config
            abort();
         }
         max_warps_per_shader =  n_thread_per_shader/warp_size;
+        if (!inst_fetch_throughput) {
+            fprintf(stderr, "-gpgpu_inst_fetch_throughput must be positive\n");
+            abort();
+        }
         assert( !(n_thread_per_shader % warp_size) );
         max_sfu_latency = 512;
         max_sp_latency = 32;
@@ -1286,6 +1290,7 @@ struct shader_core_config : public core_config
     bool gpgpu_dwf_reg_bankconflict;
 
     int gpgpu_num_sched_per_core;
+    unsigned inst_fetch_throughput;
     int gpgpu_max_insn_issue_per_warp;
 
     //op collector
