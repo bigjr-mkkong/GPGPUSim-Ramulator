@@ -1,0 +1,13 @@
+test_crossover (test_blade_sweep.BladeSweepTest.test_crossover) ... ok
+test_fixed_gpu_and_l2 (test_blade_sweep.BladeSweepTest.test_fixed_gpu_and_l2) ... ok
+test_gpu_bridge (test_blade_sweep.BladeSweepTest.test_gpu_bridge) ... ok
+test_independent_x16_channels (test_blade_sweep.BladeSweepTest.test_independent_x16_channels) ... ok
+test_invalid_profile (test_blade_sweep.BladeSweepTest.test_invalid_profile) ... ok
+test_legacy_lpddr4 (test_blade_sweep.BladeSweepTest.test_legacy_lpddr4) ... ok
+test_proposal_traffic_and_capacity (test_blade_sweep.BladeSweepTest.test_proposal_traffic_and_capacity) ... ok
+test_x64_configuration_and_traffic (test_blade_sweep.BladeSweepTest.test_x64_configuration_and_traffic) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 27.140s
+
+OK

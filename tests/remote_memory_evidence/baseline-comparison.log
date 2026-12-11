@@ -1,0 +1,6 @@
+PASS: original 4b5f9bc bridge and final modified bridge have byte-identical Ramulator statistics.
+Workload: 128 requests, 96 reads and 32 writes, high addresses, six partitions, slow response consumption.
+SHA256(before) = 739688aea43fcd38bb5f716cbc2adc67fd703875172542ab315ab9fafe700121
+SHA256(after) = 739688aea43fcd38bb5f716cbc2adc67fd703875172542ab315ab9fafe700121
+Original executable: /tmp/memory-agent-before/blade_bridge
+Final executable: /tmp/memory-agent-after/blade_bridge

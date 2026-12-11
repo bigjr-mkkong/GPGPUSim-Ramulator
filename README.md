@@ -7,6 +7,10 @@ These profiles reuse the LPDDR4 bank state machine with explicit assumed
 timings; they are not device-accurate LPDDR5X/HBM3E protocol implementations.
 `make -C tests` builds the CUDA-free backend and bridge regression executables.
 
+The configurable direct remote-weight path and matched HBM3/VLPDDR launch
+generator are documented in [the memory owner handoff](docs/Remote_Memory.md),
+including address-manifest rules, counters, tests and remaining frontend limits.
+
 This reposity contains the source code of GPGPUSim integrated with Ramulator as a DRAM model.
 
 GPGPU-Sim is a cycle-level simulator modeling contemporary graphics processing units (GPUs) running GPU computing workloads written in CUDA or OpenCL. The GPGPUSim+Ramulator simualtor is using GPGPU-Sim Simulator Version 3.2.2

@@ -1,0 +1,5 @@
+name,base,size_bytes,kind
+weight,0x100000000,4194304,weight
+kv,0x200000000,4194304,kv
+activation,0x300000000,4194304,activation
+workspace,0x400000000,4194304,workspace

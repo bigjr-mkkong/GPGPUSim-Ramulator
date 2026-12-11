@@ -1,0 +1,15 @@
+test_disabled_preserves_local_timing_and_mapping (__main__.RemoteMemoryTest.test_disabled_preserves_local_timing_and_mapping) ... ok
+test_global_cap_rtt_and_response_backpressure (__main__.RemoteMemoryTest.test_global_cap_rtt_and_response_backpressure) ... ok
+test_invalid_link_parameters (__main__.RemoteMemoryTest.test_invalid_link_parameters) ... ok
+test_invalid_manifest_and_transfer_rejection (__main__.RemoteMemoryTest.test_invalid_manifest_and_transfer_rejection) ... ok
+test_isolated_latency_sizes_and_clock_domains (__main__.RemoteMemoryTest.test_isolated_latency_sizes_and_clock_domains) ... ok
+test_launch_config_generation (__main__.RemoteMemoryTest.test_launch_config_generation) ... ok
+test_mixed_routing_and_duplicate_addresses (__main__.RemoteMemoryTest.test_mixed_routing_and_duplicate_addresses) ... ok
+test_profiles_capacity_and_bandwidth (__main__.RemoteMemoryTest.test_profiles_capacity_and_bandwidth) ... ok
+test_seven_weight_matrices_at_identical_addresses (__main__.RemoteMemoryTest.test_seven_weight_matrices_at_identical_addresses) ... ok
+test_streaming_global_bandwidth_and_fractional_timing (__main__.RemoteMemoryTest.test_streaming_global_bandwidth_and_fractional_timing) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 1.092s
+
+OK

@@ -1,0 +1,3 @@
+PASS (exit 0): g++ -std=c++11 -fsyntax-only third_party/GPGPUSIM/src/gpgpu-sim/l2cache.cc third_party/GPGPUSIM/src/gpgpu-sim/gpu-sim.cc third_party/GPGPUSIM/src/ramulator/Ramulator.cc third_party/GPGPUSIM/src/ramulator/MemoryManifest.cc
+PASS (exit 0): clang -std=c++11 -fsyntax-only third_party/GPGPUSIM/src/ramulator/MemoryManifest.cc third_party/GPGPUSIM/src/ramulator/Ramulator.cc third_party/GPGPUSIM/src/gpgpu-sim/l2cache.cc third_party/GPGPUSIM/src/gpgpu-sim/gpu-sim.cc
+No diagnostics. These are translation-unit checks, not a full linked runtime build.

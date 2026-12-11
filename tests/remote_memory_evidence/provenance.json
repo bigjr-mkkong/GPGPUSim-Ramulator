@@ -1,0 +1,41 @@
+{
+  "recorded_utc": "2026-12-11T04:25:44.420671+00:00",
+  "parent_base_commit": "1953eed7237c3d4b42c8497a34465024c39415cb",
+  "simulator_base_commit": "4b5f9bc9c8c5b4e46f11afc8709d8c6cc2de7199",
+  "implementation_revision": "Uncommitted working-tree patch on the recorded base; identify exact tested files by SHA256 below.",
+  "compiler": "g++ (GCC) 16.2.1 20260810",
+  "python": "Python 3.14.10",
+  "source_sha256": {
+    "src/ramulator/Ramulator.cc": "57a55e2af65d4afb985ab99849be97f07ab1c02c5af7d6a526f2c2e2380d24fe",
+    "src/ramulator/Ramulator.h": "40067f0761ff2cd4e28030edccaac5d6893e979d5c8a880a4386d7f6ffcd78f0",
+    "src/ramulator/MemoryManifest.cc": "9f65c993adcb2719fe8b95a018527f4b3e9b0cbb925bcc4a007bfe76b442210f",
+    "src/ramulator/MemoryManifest.h": "22d1f1b58b6ba072b47774b658aa3f674fc32b8b287c99ed3ed5addb8f7105a9",
+    "tests/remote_bridge.cc": "6b42600135451c233e13941947af12b3fc51159202620963943d5ede40ee679a",
+    "tests/test_remote_memory.py": "9c8c57e2bc218ce5208014e0c12f1c70eea6708fdf252d557b65bdd9a7995c79",
+    "tests/Makefile": "25df51535e9cbe4ff5fc411422de3d74aa653b1ba7b55f6f03329439da5ff98a",
+    "tests/fixtures/remote-addresses.csv": "a009f6ca41b1f40de1298ba00e39f3b3e226896569ed10f0d5540debe6661309",
+    "scripts/generate_memory_configs.py": "94467ac98bc11d14dff0d82a84faefacf6a65d674e3fd8e737bb66a33bba2886",
+    "Ramulator_configs/HBM3E-reference.cfg": "e1722b9910c709a7043b1f3c4b476bc52a4e8b11b02a9cff86fef05135c1aba9",
+    "Ramulator_configs/LPDDR5X-blade.cfg": "75af4b184e2a3d4988e742670ac451a95dedd7a2fbfd1fea9ead03c38cfa6e16",
+    "configs/GTX480/gpgpusim.config": "400afbc542edcc5d042b03e57ca002e638dfbaa9e8d67843574fa34a91834abc"
+  },
+  "commands": [
+    "make -C third_party/GPGPUSIM/tests -j4 BUILD=/tmp/memory-agent-before (before edits)",
+    "python3 third_party/GPGPUSIM/tests/test_remote_memory.py --build /tmp/memory-agent-after --results /tmp/memory-agent-validation -v",
+    "python3 -m unittest discover -s tests -v",
+    "g++ -std=c++11 -fsyntax-only third_party/GPGPUSIM/src/gpgpu-sim/l2cache.cc third_party/GPGPUSIM/src/gpgpu-sim/gpu-sim.cc third_party/GPGPUSIM/src/ramulator/Ramulator.cc third_party/GPGPUSIM/src/ramulator/MemoryManifest.cc",
+    "clang -std=c++11 -fsyntax-only third_party/GPGPUSIM/src/ramulator/MemoryManifest.cc third_party/GPGPUSIM/src/ramulator/Ramulator.cc third_party/GPGPUSIM/src/gpgpu-sim/l2cache.cc third_party/GPGPUSIM/src/gpgpu-sim/gpu-sim.cc"
+  ],
+  "raw_artifacts_directory": "/tmp/memory-agent-validation",
+  "scope": "Synthetic production-bridge/backend tests only; no CUDA, decoder kernel, L2 cache execution or production jobs.",
+  "unresolved": [
+    "Actual kernel/tracer address manifest and identity mapping verification",
+    "Compatible CUDA/frontend runtime",
+    "Vendor/physical timing calibration"
+  ],
+  "initial_test_harness_failures": [
+    "v1: stat reader did not account for leading whitespace; also corrected an unclosed Python file handle.",
+    "v2: test used internal num_incoming_requests identifier instead of exported incoming_requests counter.",
+    "First seven-matrix test assumed input order survived partition arbitration; changed the check to compare exact per-tensor addresses independently of arrival order."
+  ]
+}
