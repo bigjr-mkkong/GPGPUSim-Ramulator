@@ -82,6 +82,9 @@ class RemoteMemoryTest(unittest.TestCase):
             rows = list(csv.DictReader(handle))
         self.assertEqual(len(rows), count)
         self.assertEqual(len({r["request_uid"] for r in rows}), count)
+        expected_writes = count // 4 if scenario == "mixed" else (count if scenario == "write" else 0)
+        self.assertEqual(sum(r["operation"] == "W" for r in rows), expected_writes)
+        self.assertTrue(all(r["operation"] in {"R", "W"} for r in rows))
         self.assertEqual(sum(int(r["size_bytes"]) for r in rows if r["route"] == "remote"), stats["remote_accepted_bytes"])
         stats["result"] = next(line for line in result.stdout.splitlines() if line.startswith("RESULT "))
         stats["routing"] = rows
@@ -95,6 +98,31 @@ class RemoteMemoryTest(unittest.TestCase):
         self.assertEqual(original["ramulator"], off["ramulator"])
         self.assertEqual(off["remote_accepted_requests"], 0)
         self.assertEqual(off["local_accepted_requests"], 512)
+
+    def test_native_replay_byte_window(self):
+        directory = self.results / "byte_window"
+        directory.mkdir()
+        host = (SIM / "Ramulator_configs/DDR4-2400R-config.cfg").read_text()
+        (directory / "host.cfg").write_text(host + "\nremote_bandwidth_gbs = 24\nremote_rtt_ns = 1000\n"
+                                            "remote_outstanding_limit = 1\n")
+        # A read straddles byte 85, then a write lands entirely above it.
+        (directory / "requests").write_text("phase 100 2 1\n0 0 128 0 32\n1 128 64 1 0\n" * 17)
+        local = (SIM / "Ramulator_configs/HBM3E-reference.cfg").read_text()
+        for cutoff, local_bytes, host_reads, host_writes in [(85, 85, 1, 1), (192, 192, 0, 0)]:
+            with self.subTest(cutoff=cutoff):
+                (directory / "local.cfg").write_text(local + f"\nlocal_capacity_bytes = {cutoff}\n")
+                subprocess.run([str(self.build / "capacity_replay"), "local.cfg", "host.cfg", "requests", "out.csv"],
+                               cwd=directory, check=True, capture_output=True, timeout=30)
+                with (directory / "out.csv").open() as f:
+                    rows = list(csv.DictReader(f))
+                self.assertEqual(len(rows), 17)
+                for row in rows:
+                    self.assertEqual(int(row["local_bytes"]), local_bytes)
+                    self.assertEqual(int(row["pcie_bytes"]), 192 - local_bytes)
+                    self.assertEqual(int(row["ddr_read_bursts"]), host_reads)
+                    self.assertEqual(int(row["ddr_write_bursts"]), host_writes)
+                    if host_reads:
+                        self.assertGreater(float(row["replay_ns"]), 2000)
 
     def test_isolated_latency_sizes_and_clock_domains(self):
         for profile in ("hbm", "vlpddr"):

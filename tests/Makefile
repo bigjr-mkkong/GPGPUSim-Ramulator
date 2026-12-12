@@ -6,7 +6,7 @@ SOURCES = Config GPUwrapper MemoryFactory MemoryManifest Controller StatType LPD
 OBJECTS = $(addprefix $(BUILD)/,$(addsuffix .o,$(SOURCES)))
 
 .PHONY: all
-all: $(BUILD)/blade_memory $(BUILD)/blade_bridge $(BUILD)/remote_bridge
+all: $(BUILD)/blade_memory $(BUILD)/blade_bridge $(BUILD)/remote_bridge $(BUILD)/capacity_replay
 
 $(BUILD):
 	mkdir -p $@
@@ -23,3 +23,6 @@ $(BUILD)/blade_bridge: $(BRIDGE_SOURCES) $(RAM)/Ramulator.h $(OBJECTS)
 
 $(BUILD)/remote_bridge: remote_bridge.cc $(filter-out blade_bridge.cc,$(BRIDGE_SOURCES)) $(RAM)/Ramulator.h $(OBJECTS)
 	$(CXX) $(CXXFLAGS) -ffunction-sections -fdata-sections -I$(RAM) remote_bridge.cc $(filter-out blade_bridge.cc,$(BRIDGE_SOURCES)) $(OBJECTS) -Wl,--gc-sections -o $@
+
+$(BUILD)/capacity_replay: capacity_replay.cc $(OBJECTS)
+	$(CXX) $(CXXFLAGS) -I$(RAM) $< $(OBJECTS) -o $@

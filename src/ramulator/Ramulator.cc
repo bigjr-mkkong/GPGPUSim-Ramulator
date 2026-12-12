@@ -53,7 +53,7 @@ Ramulator::Ramulator(std::string config_file ,unsigned num_cpus, unsigned cache_
 	if (configs.contains("memory_routing_trace")) {
 		routing_trace.open(configs["memory_routing_trace"]);
 		if (!routing_trace) throw invalid_argument("Cannot open memory_routing_trace output");
-		routing_trace << "request_uid,partition,raw_address,transfer_base,size_bytes,name,kind,route,accepted_ns\n";
+		routing_trace << "request_uid,partition,raw_address,transfer_base,size_bytes,name,kind,route,accepted_ns,operation\n";
 	}
 	configs.set_core_num(num_cpus);
 	m_num_cores=num_cpus;
@@ -113,7 +113,8 @@ bool Ramulator::FromGpusimDram_push(unsigned partition_id, mem_fetch* mf, int re
 		              << ",0x" << address << dec << ',' << bytes << ',';
 		if (range < manifest.ranges.size()) routing_trace << manifest.ranges[range].name << ',' << manifest.ranges[range].kind;
 		else routing_trace << ",";
-		routing_trace << ',' << (remote ? "remote" : "local") << ',' << setprecision(18) << time_ns() << '\n';
+		routing_trace << ',' << (remote ? "remote" : "local") << ',' << setprecision(18) << time_ns()
+		              << ',' << (mf->get_type() == WRITE_REQUEST ? 'W' : 'R') << '\n';
 	}
 	if (remote) {
 		// Decimal GB/s equals bytes/ns. Preserve fractional service time across requests.
