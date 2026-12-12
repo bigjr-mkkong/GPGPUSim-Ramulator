@@ -8,9 +8,11 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <queue>
 #include <stdexcept>
+#include <tuple>
 
 using namespace ramulator;
 
@@ -22,7 +24,7 @@ struct Transfer {
     long address;
     int bytes;
     bool write;
-    int left;
+    int bursts_remaining;
     long next_burst;
     double ready;
     long sequence;
@@ -43,12 +45,13 @@ class Host {
     long sequence = 0;
     std::priority_queue<std::shared_ptr<Transfer>, std::vector<std::shared_ptr<Transfer>>, Earlier> ingress;
     std::priority_queue<double, std::vector<double>, std::greater<double>> acks;
-    double payload(double now, int bytes) {
+    double now = 0;
+
+    double serialize_payload(double now, int bytes) {
         link_free = std::max(link_free, now) + bytes / bandwidth;
         return link_free;
     }
 public:
-    double now = 0;
     unsigned high_water = 0;
     long reads = 0, writes = 0, read_callbacks = 0;
     Host(GPUwrapper& ddr, const Config& cfg)
@@ -62,7 +65,7 @@ public:
     bool send(long address, int bytes, bool write, double time) {
         if (outstanding == limit) return false;
         long first = address & ~63L;
-        double ready = (write ? payload(time, bytes) : time) + half_rtt;
+        double ready = (write ? serialize_payload(time, bytes) : time) + half_rtt;
         ingress.push(std::make_shared<Transfer>(Transfer{address, bytes, write,
                     int((address + bytes - first + 63) / 64), first, ready, sequence++}));
         high_water = std::max(high_water, ++outstanding);
@@ -75,19 +78,19 @@ public:
             --outstanding;
         }
         while (!ingress.empty() && ingress.top()->ready <= now) {
-            auto t = ingress.top();
-            Request req(t->next_burst, t->write ? Request::Type::WRITE : Request::Type::READ,
-                [this,t](Request&) {
+            auto transfer = ingress.top();
+            Request req(transfer->next_burst, transfer->write ? Request::Type::WRITE : Request::Type::READ,
+                [this,transfer](Request&) {
                     ++read_callbacks;
-                    if (--t->left == 0) acks.push(payload(now, t->bytes) + half_rtt);
+                    if (--transfer->bursts_remaining == 0) acks.push(serialize_payload(now, transfer->bytes) + half_rtt);
                 }, 0);
             if (!ddr.send(req)) break;
-            if (t->write) ++writes;
+            if (transfer->write) ++writes;
             else ++reads;
-            t->next_burst += 64;
-            if (t->next_burst >= t->address + t->bytes) {
+            transfer->next_burst += 64;
+            if (transfer->next_burst >= transfer->address + transfer->bytes) {
                 // Posted writes acknowledge host admission. Kernel barriers drain the DDR queues.
-                if (t->write) acks.push(now + half_rtt);
+                if (transfer->write) acks.push(now + half_rtt);
                 ingress.pop();
             }
         }
@@ -100,17 +103,17 @@ public:
 int main(int argc, char **argv) {
     try {
         check(argc == 5, "Usage: capacity_replay LOCAL.cfg HOST.cfg TRACE OUTPUT.csv");
-        Config lcfg(argv[1]), hcfg(argv[2]);
-        lcfg.set_core_num(1);
-        hcfg.set_core_num(1);
-        GPUwrapper local(lcfg, 128), ddr(hcfg, 64);
-        auto *lm = dynamic_cast<Memory<LPDDR4>*>(local.mem);
-        auto *dm = dynamic_cast<Memory<DDR4>*>(ddr.mem);
-        check(lm && dm && dm->spec->channel_width == 64, "Unexpected DRAM model");
-        const long capacity = std::stol(lcfg["local_capacity_bytes"]);
-        check(capacity > 0 && capacity <= (long(lcfg.get_channels()) *
-              lcfg.get_int_value("channel_capacity_mib") << 20), "Invalid local window");
-        Host host(ddr, hcfg);
+        Config local_config(argv[1]), host_config(argv[2]);
+        local_config.set_core_num(1);
+        host_config.set_core_num(1);
+        GPUwrapper local(local_config, 128), ddr(host_config, 64);
+        auto *local_memory = dynamic_cast<Memory<LPDDR4>*>(local.mem);
+        auto *host_memory = dynamic_cast<Memory<DDR4>*>(ddr.mem);
+        check(local_memory && host_memory && host_memory->spec->channel_width == 64, "Unexpected DRAM model");
+        const long capacity = std::stol(local_config["local_capacity_bytes"]);
+        check(capacity > 0 && capacity <= (long(local_config.get_channels()) *
+              local_config.get_int_value("channel_capacity_mib") << 20), "Invalid local window");
+        Host host(ddr, host_config);
         std::ifstream trace(argv[3]);
         std::ofstream out(argv[4]);
         check(trace.good() && out.good(), "Cannot open trace or output");
@@ -118,76 +121,86 @@ int main(int argc, char **argv) {
             << "kernel,reference_ns,replay_ns,requests,source_writes,local_bytes,pcie_bytes,"
                "local_read_requests,local_write_requests,ddr_read_bursts,ddr_write_bursts,"
                "local_dram_read_bytes,local_dram_write_bytes,ddr_dram_read_bytes,ddr_dram_write_bytes\n";
-        long lticks = 0, hticks = 0, local_callbacks = 0, kernel_count = 0;
-        auto time = [&]() { return lticks * local.tCK; };
+        long local_ticks = 0, host_ticks = 0, local_callbacks = 0, kernel_count = 0;
+        auto time_ns = [&]() { return local_ticks * local.tCK; };
         auto step = [&]() {
-            double next = (lticks + 1) * local.tCK;
-            while ((hticks + 1) * ddr.tCK <= next) {
-                host.advance(++hticks * ddr.tCK);
+            double next = (local_ticks + 1) * local.tCK;
+            while ((host_ticks + 1) * ddr.tCK <= next) {
+                host.advance(++host_ticks * ddr.tCK);
                 ddr.tick();
             }
-            ++lticks;
+            ++local_ticks;
             local.tick();
         };
-        auto lc = lm->ctrls.front();
-        auto hc = dm->ctrls.front();
+        auto local_controller = local_memory->ctrls.front();
+        auto host_controller = host_memory->ctrls.front();
         std::string kernel;
         while (trace >> kernel) {
-            double baseline;
+            double reference_ns;
             long count, expected_writes;
-            check(bool(trace >> baseline >> count >> expected_writes) && baseline > 0 && count > 0,
+            check(bool(trace >> reference_ns >> count >> expected_writes) && reference_ns > 0 && count > 0,
                   "Invalid kernel header");
-            double start = time(), prev = -1;
-            long lb = 0, rb = 0, lr = 0, lw = 0, writes = 0, returned = local_callbacks;
-            long hr = host.reads, hw = host.writes;
-            auto lread = lc->read_transaction_bytes->value(), lwrite = lc->write_transaction_bytes->value();
-            auto hread = hc->read_transaction_bytes->value(), hwrite = hc->write_transaction_bytes->value();
+            double start = time_ns(), previous_issue = -1;
+            long local_bytes = 0, pcie_bytes = 0, local_reads = 0, local_writes = 0, writes = 0;
+            const long callbacks_at_start = local_callbacks;
+            const long host_reads_at_start = host.reads, host_writes_at_start = host.writes;
+            const auto local_read_bytes_at_start = local_controller->read_transaction_bytes->value();
+            const auto local_write_bytes_at_start = local_controller->write_transaction_bytes->value();
+            const auto host_read_bytes_at_start = host_controller->read_transaction_bytes->value();
+            const auto host_write_bytes_at_start = host_controller->write_transaction_bytes->value();
             for (long i = 0; i < count; ++i) {
                 double issue;
                 long address;
-                int bytes, w, offset;
-                check(bool(trace >> issue >> address >> bytes >> w >> offset) && issue >= prev && issue >= 0 &&
-                      issue <= baseline + 32 && address >= 0 && address < (1L << 32) &&
+                int bytes, write_flag, offset;
+                check(bool(trace >> issue >> address >> bytes >> write_flag >> offset) && issue >= previous_issue && issue >= 0 &&
+                      issue <= reference_ns + 32 && address >= 0 && address < (1L << 32) &&
                       bytes > 0 && bytes <= 128 && offset >= 0 && offset < bytes &&
-                      (w == 0 || w == 1), "Bad trace request");
-                prev = issue;
-                while (time() < start + issue) step();
+                      (write_flag == 0 || write_flag == 1), "Bad trace request");
+                previous_issue = issue;
+                while (time_ns() < start + issue) step();
                 int resident = std::max(0L, std::min(long(bytes), capacity - address));
                 if (resident) {
                     // The GPU bridge preserves the raw byte offset for write-queue forwarding.
-                    Request req(address + (offset < resident ? offset : 0), w ? Request::Type::WRITE : Request::Type::READ,
+                    const long local_address = address + (offset < resident ? offset : 0);
+                    Request req(local_address, write_flag ? Request::Type::WRITE : Request::Type::READ,
                                 [&](Request&) { ++local_callbacks; }, 0);
                     while (!local.send(req)) step();
-                    lb += resident;
-                    w ? ++lw : ++lr;
+                    local_bytes += resident;
+                    local_writes += write_flag;
+                    local_reads += 1 - write_flag;
                 }
                 if (resident < bytes) {
-                    while (!host.send(address + resident, bytes - resident, w, time())) step();
-                    rb += bytes - resident;
+                    while (!host.send(address + resident, bytes - resident, write_flag, time_ns())) step();
+                    pcie_bytes += bytes - resident;
                 }
-                writes += w;
+                writes += write_flag;
             }
             while (!host.empty() || local.mem->pending_requests() || ddr.mem->pending_requests()) step();
             // Legacy Ramulator retires a write at its final CAS. Allow its data-bus tail.
-            const double tail = std::max(lw ? local.tCK * (lm->spec->speed_entry.nCWL + lm->spec->speed_entry.nBL) : 0.,
-                host.writes > hw ? ddr.tCK * (dm->spec->speed_entry.nCWL + dm->spec->speed_entry.nBL) : 0.);
-            double end = std::max(start + baseline, time() + tail);
-            while (time() < end) step();
-            check(writes == expected_writes && local_callbacks - returned == lr &&
+            const auto& local_speed = local_memory->spec->speed_entry;
+            const auto& host_speed = host_memory->spec->speed_entry;
+            const double tail = std::max(local_writes ? local.tCK * (local_speed.nCWL + local_speed.nBL) : 0.,
+                host.writes > host_writes_at_start ? ddr.tCK * (host_speed.nCWL + host_speed.nBL) : 0.);
+            double end = std::max(start + reference_ns, time_ns() + tail);
+            while (time_ns() < end) step();
+            check(writes == expected_writes && local_callbacks - callbacks_at_start == local_reads &&
                   host.read_callbacks == host.reads, "DRAM completion or operation count mismatch");
-            out << kernel << ',' << baseline << ',' << time()-start << ',' << count << ',' << writes
-                << ',' << lb << ',' << rb << ',' << lr << ',' << lw << ',' << host.reads-hr << ',' << host.writes-hw
-                << ',' << lc->read_transaction_bytes->value()-lread << ',' << lc->write_transaction_bytes->value()-lwrite
-                << ',' << hc->read_transaction_bytes->value()-hread << ',' << hc->write_transaction_bytes->value()-hwrite
+            out << kernel << ',' << reference_ns << ',' << time_ns() - start << ',' << count << ',' << writes
+                << ',' << local_bytes << ',' << pcie_bytes << ',' << local_reads << ',' << local_writes
+                << ',' << host.reads - host_reads_at_start << ',' << host.writes - host_writes_at_start
+                << ',' << local_controller->read_transaction_bytes->value() - local_read_bytes_at_start
+                << ',' << local_controller->write_transaction_bytes->value() - local_write_bytes_at_start
+                << ',' << host_controller->read_transaction_bytes->value() - host_read_bytes_at_start
+                << ',' << host_controller->write_transaction_bytes->value() - host_write_bytes_at_start
                 << std::endl;
             ++kernel_count;
         }
         check(trace.eof() && kernel_count == 17 && out.good(), "Incomplete decoder replay");
         local.finish();
         ddr.finish();
-        std::cout << "local_ticks=" << lticks << " host_ticks=" << hticks
+        std::cout << "local_ticks=" << local_ticks << " host_ticks=" << host_ticks
                   << " peak_host_outstanding=" << host.high_water << " elapsed_ns="
-                  << std::setprecision(15) << time() << '\n';
+                  << std::setprecision(15) << time_ns() << '\n';
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;

@@ -5,7 +5,7 @@ RAM = ../src/ramulator
 SOURCES = Config GPUwrapper MemoryFactory MemoryManifest Controller StatType LPDDR4 LPDDR3 DDR3 DDR4 GDDR5 WideIO WideIO2 HBM SALP ALDRAM TLDRAM
 OBJECTS = $(addprefix $(BUILD)/,$(addsuffix .o,$(SOURCES)))
 
-.PHONY: all
+.PHONY: all capacity_replay
 all: $(BUILD)/blade_memory $(BUILD)/blade_bridge $(BUILD)/remote_bridge $(BUILD)/capacity_replay
 
 $(BUILD):
@@ -23,6 +23,8 @@ $(BUILD)/blade_bridge: $(BRIDGE_SOURCES) $(RAM)/Ramulator.h $(OBJECTS)
 
 $(BUILD)/remote_bridge: remote_bridge.cc $(filter-out blade_bridge.cc,$(BRIDGE_SOURCES)) $(RAM)/Ramulator.h $(OBJECTS)
 	$(CXX) $(CXXFLAGS) -ffunction-sections -fdata-sections -I$(RAM) remote_bridge.cc $(filter-out blade_bridge.cc,$(BRIDGE_SOURCES)) $(OBJECTS) -Wl,--gc-sections -o $@
+
+capacity_replay: $(BUILD)/capacity_replay
 
 $(BUILD)/capacity_replay: capacity_replay.cc $(OBJECTS)
 	$(CXX) $(CXXFLAGS) -I$(RAM) $< $(OBJECTS) -o $@
